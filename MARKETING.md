@@ -155,7 +155,7 @@ https://github.com/srsjony/blood-anything
 | r/SideProject | not posted: Reddit rate limit | |
 | Hacker News | account created via NOCA browser; post and comment auto-flagged [dead] | https://news.ycombinator.com/item?id=51027896 |
 | Dev.to | posted (AI-assisted disclosure) | https://dev.to/srsjony/port-a-function-to-blood-and-gate-the-result-with-blood-anything-230 |
-| LinkedIn | attempted: login required | |
+| LinkedIn | posted | https://www.linkedin.com/feed/update/urn:li:activity:7541590275614474240/ |
 | Dev.to | not posted: needs a new account and a GitHub OAuth grant | |
 | LinkedIn | not posted: not signed in | |
 
