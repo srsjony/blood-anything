@@ -156,17 +156,15 @@ https://github.com/srsjony/blood-anything
 | Hacker News | account created via NOCA browser; post and comment auto-flagged [dead] | https://news.ycombinator.com/item?id=51027896 |
 | Dev.to | posted (AI-assisted disclosure) | https://dev.to/srsjony/port-a-function-to-blood-and-gate-the-result-with-blood-anything-230 |
 | LinkedIn | posted | https://www.linkedin.com/feed/update/urn:li:activity:7541590275614474240/ |
-| Dev.to | not posted: needs a new account and a GitHub OAuth grant | |
-| LinkedIn | not posted: not signed in | |
 
 ### What works and what does not
 
 - **Link posts from a new account get filtered.** r/rust removed the post by hand within
   3 minutes; r/coolgithubprojects and r/BloodLang were removed by Reddit's own spam filter.
   The same text as a comment in an active thread stays up.
-- **Comments in on-topic threads work.** Two are live: the r/rust weekly "What's everyone
-  working on" thread, and the "How to avoid slopporting?" thread, which is about exactly
-  what the tool checks.
+- **Comments in on-topic threads work.** Five are live in r/rust: the weekly "What's everyone
+  working on" thread, "How to avoid slopporting?", "Anthropic's Rattle Language", the
+  GStreamer migration thread, and the Kani 0.69.0 release thread.
 - **r/ProgrammingLanguages bans AI-built projects** with a permanent ban; the draft was
   closed without posting.
 - **r/coolgithubprojects requires an AI disclosure** in the body; the post included one.
