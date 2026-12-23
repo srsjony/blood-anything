@@ -2,6 +2,7 @@
 
 use std::fmt;
 use std::fs;
+use std::hash::{Hash, Hasher};
 use std::path::Path;
 use std::str::FromStr;
 
@@ -21,46 +22,156 @@ pub enum ScalarType {
     U16,
     U32,
     U64,
+    I8,
+    I16,
+    I32,
+    I64,
+    F32,
+    F64,
     Bool,
+    Str,
 }
 
 impl ScalarType {
-    /// Tests the value's JSON type and, for integers, its width.
-    pub fn accepts(self, value: Value) -> bool {
-        match (self, value) {
-            (Self::U8, Value::UInt(n)) => u8::try_from(n).is_ok(),
-            (Self::U16, Value::UInt(n)) => u16::try_from(n).is_ok(),
-            (Self::U32, Value::UInt(n)) => u32::try_from(n).is_ok(),
-            (Self::U64, Value::UInt(_)) | (Self::Bool, Value::Bool(_)) => true,
-            _ => false,
-        }
+    /// True for the unsigned integer types.
+    pub fn is_unsigned(self) -> bool {
+        matches!(self, Self::U8 | Self::U16 | Self::U32 | Self::U64)
     }
 
-    /// The largest value this type can hold, for integer types.
+    /// True for the signed integer types.
+    pub fn is_signed(self) -> bool {
+        matches!(self, Self::I8 | Self::I16 | Self::I32 | Self::I64)
+    }
+
+    /// True for the floating-point types.
+    pub fn is_float(self) -> bool {
+        matches!(self, Self::F32 | Self::F64)
+    }
+
+    /// True for the integer types.
+    pub fn is_int(self) -> bool {
+        self.is_unsigned() || self.is_signed()
+    }
+
+    /// The largest value an unsigned type can hold.
     pub fn max(self) -> u64 {
         match self {
             Self::U8 => u8::MAX as u64,
             Self::U16 => u16::MAX as u64,
             Self::U32 => u32::MAX as u64,
             Self::U64 => u64::MAX,
+            Self::I8 => i8::MAX as u64,
+            Self::I16 => i16::MAX as u64,
+            Self::I32 => i32::MAX as u64,
+            Self::I64 => i64::MAX as u64,
             Self::Bool => 1,
+            Self::F32 | Self::F64 | Self::Str => 0,
         }
     }
 
-    /// Parses the decimal or Boolean token used by the harness.
-    pub fn parse_value(self, token: &str) -> Result<Value> {
-        let value = if self == Self::Bool {
-            Value::Bool(token.parse().context("expected true or false")?)
-        } else {
-            ensure!(
-                !token.is_empty() && token.bytes().all(|byte| byte.is_ascii_digit()),
-                "expected an unsigned decimal integer"
-            );
-            Value::UInt(token.parse().context("expected an unsigned 64-bit integer")?)
-        };
-        ensure!(self.accepts(value), "value {value} is out of range for {self}");
-        Ok(value)
+    /// The smallest value a signed type can hold.
+    pub fn min_signed(self) -> i64 {
+        match self {
+            Self::I8 => i8::MIN as i64,
+            Self::I16 => i16::MIN as i64,
+            Self::I32 => i32::MIN as i64,
+            Self::I64 => i64::MIN,
+            _ => 0,
+        }
     }
+
+    /// Converts a recorded value into the variant this type uses, checking its range.
+    pub fn coerce(self, value: Value) -> Result<Value> {
+        match (self, value) {
+            (Self::U8, Value::UInt(n)) if u8::try_from(n).is_ok() => Ok(Value::UInt(n)),
+            (Self::U16, Value::UInt(n)) if u16::try_from(n).is_ok() => Ok(Value::UInt(n)),
+            (Self::U32, Value::UInt(n)) if u32::try_from(n).is_ok() => Ok(Value::UInt(n)),
+            (Self::U64, Value::UInt(n)) => Ok(Value::UInt(n)),
+            (ty, Value::Int(n)) if ty.is_unsigned() && n >= 0 => {
+                ty.coerce(Value::UInt(n as u64))
+            }
+            (Self::I8, Value::Int(n)) if i8::try_from(n).is_ok() => Ok(Value::Int(n)),
+            (Self::I16, Value::Int(n)) if i16::try_from(n).is_ok() => Ok(Value::Int(n)),
+            (Self::I32, Value::Int(n)) if i32::try_from(n).is_ok() => Ok(Value::Int(n)),
+            (Self::I64, Value::Int(n)) => Ok(Value::Int(n)),
+            (ty, Value::UInt(n)) if ty.is_signed() && n <= i64::MAX as u64 => {
+                Ok(Value::Int(n as i64))
+            }
+            (Self::F32, Value::Float(f)) => Ok(Value::Float(f as f32 as f64)),
+            (Self::F64, Value::Float(f)) => Ok(Value::Float(f)),
+            (ty, Value::UInt(n)) if ty.is_float() => Ok(Value::Float(n as f64)),
+            (ty, Value::Int(n)) if ty.is_float() => Ok(Value::Float(n as f64)),
+            (Self::Bool, Value::Bool(b)) => Ok(Value::Bool(b)),
+            (Self::Str, Value::Str(s)) => Ok(Value::Str(s)),
+            (ty, value) => bail!("value {value} does not fit {ty}"),
+        }
+    }
+
+    /// Tests whether a value fits this type, after coercion.
+    pub fn accepts(self, value: Value) -> bool {
+        self.coerce(value).is_ok()
+    }
+
+    /// Parses the text token a harness prints for a result of this type.
+    pub fn parse_token(self, token: &str) -> Result<Value> {
+        let value = match self {
+            Self::Bool => Value::Bool(token.parse().context("expected true or false")?),
+            Self::Str => {
+                let bytes = hex_decode(token).context("expected hex-encoded text")?;
+                Value::Str(String::from_utf8(bytes).context("result is not UTF-8")?)
+            }
+            ty if ty.is_float() => {
+                // The harness prints a float as its bit pattern (exact). Accept the plain
+                // spellings too, for hand-written harnesses.
+                let f: f64 = match token {
+                    "NaN" | "nan" => f64::NAN,
+                    "inf" | "Infinity" | "infinity" => f64::INFINITY,
+                    "-inf" | "-Infinity" | "-infinity" => f64::NEG_INFINITY,
+                    other => match other.parse::<u64>() {
+                        Ok(bits) if ty == ScalarType::F32 => {
+                            f32::from_bits(bits as u32) as f64
+                        }
+                        Ok(bits) => f64::from_bits(bits),
+                        Err(_) => other.parse().context("expected a float")?,
+                    },
+                };
+                Value::Float(f)
+            }
+            ty if ty.is_signed() => Value::Int(token.parse().context("expected a signed integer")?),
+            _ => {
+                ensure!(
+                    !token.is_empty() && token.bytes().all(|b| b.is_ascii_digit()),
+                    "expected an unsigned decimal integer"
+                );
+                Value::UInt(token.parse().context("expected an unsigned 64-bit integer")?)
+            }
+        };
+        self.coerce(value)
+    }
+}
+
+/// Decodes a lowercase hex string into bytes.
+pub fn hex_decode(text: &str) -> Option<Vec<u8>> {
+    if text.len() % 2 != 0 {
+        return None;
+    }
+    let mut out = Vec::with_capacity(text.len() / 2);
+    let bytes = text.as_bytes();
+    for pair in bytes.chunks(2) {
+        let hi = (pair[0] as char).to_digit(16)?;
+        let lo = (pair[1] as char).to_digit(16)?;
+        out.push((hi * 16 + lo) as u8);
+    }
+    Some(out)
+}
+
+/// Encodes bytes as lowercase hex.
+pub fn hex_encode(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        out.push_str(&format!("{byte:02x}"));
+    }
+    out
 }
 
 impl fmt::Display for ScalarType {
@@ -70,7 +181,14 @@ impl fmt::Display for ScalarType {
             Self::U16 => "u16",
             Self::U32 => "u32",
             Self::U64 => "u64",
+            Self::I8 => "i8",
+            Self::I16 => "i16",
+            Self::I32 => "i32",
+            Self::I64 => "i64",
+            Self::F32 => "f32",
+            Self::F64 => "f64",
             Self::Bool => "bool",
+            Self::Str => "str",
         })
     }
 }
@@ -84,20 +202,99 @@ impl FromStr for ScalarType {
             "u16" => Ok(Self::U16),
             "u32" => Ok(Self::U32),
             "u64" => Ok(Self::U64),
+            "i8" => Ok(Self::I8),
+            "i16" => Ok(Self::I16),
+            "i32" => Ok(Self::I32),
+            "i64" => Ok(Self::I64),
+            "f32" => Ok(Self::F32),
+            "f64" => Ok(Self::F64),
             "bool" => Ok(Self::Bool),
+            "str" => Ok(Self::Str),
             _ => Err(anyhow!(
-                "unsupported scalar type {s:?}; expected u8, u16, u32, u64, or bool"
+                "unsupported scalar type {s:?}; expected u8, u16, u32, u64, i8, i16, i32, i64, f32, f64, bool, or str"
             )),
         }
     }
 }
 
-/// A recording value, represented as a JSON unsigned integer or Boolean.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
-#[serde(untagged)]
+/// A recording value.
+#[derive(Debug, Clone)]
 pub enum Value {
+    /// An unsigned integer.
     UInt(u64),
+    /// A signed integer.
+    Int(i64),
+    /// A floating-point number.
+    Float(f64),
+    /// A Boolean.
     Bool(bool),
+    /// A string.
+    Str(String),
+}
+
+impl Serialize for Value {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::UInt(n) => serializer.serialize_u64(*n),
+            Self::Int(n) => serializer.serialize_i64(*n),
+            Self::Float(f) => {
+                // Exact bits, never a decimal: see the deserializer's note.
+                serializer.serialize_str(&format!("f64:{:016x}", f.to_bits()))
+            }
+            Self::Bool(b) => serializer.serialize_bool(*b),
+            Self::Str(s) => serializer.serialize_str(s),
+        }
+    }
+}
+
+impl PartialEq for Value {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::UInt(a), Self::UInt(b)) => a == b,
+            (Self::Int(a), Self::Int(b)) => a == b,
+            (Self::Float(a), Self::Float(b)) => {
+                (a.is_nan() && b.is_nan()) || a == b
+            }
+            (Self::Bool(a), Self::Bool(b)) => a == b,
+            (Self::Str(a), Self::Str(b)) => a == b,
+            _ => false,
+        }
+    }
+}
+
+impl Eq for Value {}
+
+impl Hash for Value {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        match self {
+            Self::UInt(n) => {
+                0u8.hash(state);
+                n.hash(state);
+            }
+            Self::Int(n) => {
+                1u8.hash(state);
+                n.hash(state);
+            }
+            Self::Float(f) => {
+                2u8.hash(state);
+                if f.is_nan() {
+                    f64::NAN.to_bits().hash(state)
+                } else if *f == 0.0 {
+                    0u64.hash(state)
+                } else {
+                    f.to_bits().hash(state)
+                }
+            }
+            Self::Bool(b) => {
+                3u8.hash(state);
+                b.hash(state);
+            }
+            Self::Str(s) => {
+                4u8.hash(state);
+                s.hash(state);
+            }
+        }
+    }
 }
 
 impl<'de> Deserialize<'de> for Value {
@@ -108,7 +305,7 @@ impl<'de> Deserialize<'de> for Value {
             type Value = Value;
 
             fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                write!(f, "an unsigned integer up to {} or a boolean", u64::MAX)
+                write!(f, "a number, a boolean, or a string")
             }
 
             fn visit_bool<E: serde::de::Error>(self, b: bool) -> Result<Value, E> {
@@ -120,23 +317,36 @@ impl<'de> Deserialize<'de> for Value {
             }
 
             fn visit_i64<E: serde::de::Error>(self, n: i64) -> Result<Value, E> {
-                u64::try_from(n).map(Value::UInt).map_err(|_| {
-                    E::custom(format_args!(
-                        "negative number {n}: only unsigned integers (u8 to u64) and booleans are supported"
-                    ))
-                })
+                if n < 0 {
+                    Ok(Value::Int(n))
+                } else {
+                    Ok(Value::UInt(n as u64))
+                }
             }
 
             fn visit_f64<E: serde::de::Error>(self, n: f64) -> Result<Value, E> {
-                Err(E::custom(format_args!(
-                    "{n} is not an unsigned 64-bit integer: write a whole number"
-                )))
+                Ok(Value::Float(n))
             }
 
             fn visit_str<E: serde::de::Error>(self, s: &str) -> Result<Value, E> {
-                Err(E::custom(format_args!(
-                    "string {s:?}: write numbers and booleans without quotes"
-                )))
+                // Floats travel as `f64:<16 hex digits>` so no decimal round-trip can
+                // lose a bit: serde_json's own float parser is not correctly rounded.
+                if let Some(hex) = s.strip_prefix("f64:") {
+                    if let Ok(bits) = u64::from_str_radix(hex, 16) {
+                        return Ok(Value::Float(f64::from_bits(bits)));
+                    }
+                }
+                if let Some(hex) = s.strip_prefix("f32:") {
+                    if let Ok(bits) = u32::from_str_radix(hex, 16) {
+                        return Ok(Value::Float(f32::from_bits(bits) as f64));
+                    }
+                }
+                match s {
+                    "NaN" | "nan" => Ok(Value::Float(f64::NAN)),
+                    "Infinity" | "inf" => Ok(Value::Float(f64::INFINITY)),
+                    "-Infinity" | "-inf" => Ok(Value::Float(f64::NEG_INFINITY)),
+                    other => Ok(Value::Str(other.to_string())),
+                }
             }
         }
 
@@ -148,7 +358,18 @@ impl fmt::Display for Value {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::UInt(n) => n.fmt(f),
+            Self::Int(n) => n.fmt(f),
+            Self::Float(v) => {
+                if v.is_nan() {
+                    f.write_str("NaN")
+                } else if v.is_infinite() {
+                    f.write_str(if *v > 0.0 { "inf" } else { "-inf" })
+                } else {
+                    write!(f, "{v}")
+                }
+            }
             Self::Bool(b) => b.fmt(f),
+            Self::Str(s) => write!(f, "{s:?}"),
         }
     }
 }
@@ -180,33 +401,41 @@ impl Sig {
         self.result
     }
 
-    /// Checks the argument count and each argument's type and range.
-    pub fn validate_args(&self, args: &[Value]) -> Result<()> {
+    /// Coerces every argument to its parameter's type and checks the count.
+    pub fn coerce_args(&self, args: &[Value]) -> Result<Vec<Value>> {
         ensure!(
             args.len() == self.params.len(),
             "expected {} arguments, got {}",
             self.params.len(),
             args.len()
         );
+        let mut out = Vec::with_capacity(args.len());
         for (param, value) in self.params.iter().zip(args) {
-            ensure!(
-                param.ty.accepts(*value),
-                "argument {} ({value}) does not fit {}",
-                param.name,
-                param.ty
+            out.push(
+                param
+                    .ty
+                    .coerce(value.clone())
+                    .with_context(|| format!("argument {} ({value})", param.name))?,
             );
         }
-        Ok(())
+        Ok(out)
+    }
+
+    /// Checks the argument count and each argument's type and range.
+    pub fn validate_args(&self, args: &[Value]) -> Result<()> {
+        self.coerce_args(args).map(|_| ())
     }
 }
 
-// Names a parameter cannot have: keywords of Blood and of the generated harness.
+// Names a parameter cannot have: keywords of Blood, plus the locals the generated
+// harness declares (`line`, `parts`, `out`, `buf`, `text`) and the port function itself.
+// Short names like `x`, `a`, `b`, `r` are fine: they are the commonest parameter names.
 const RESERVED_NAMES: &[&str] = &[
     "Self", "as", "break", "const", "continue", "else", "ensures", "enum", "false", "fn", "for",
     "if", "impl", "in", "let", "loop", "match", "move", "mut", "priv", "pub", "requires", "return",
     "self", "struct", "true", "type", "where", "while", "namespace", "test", "provide", "needs",
     "fails", "fail", "defer", "errdefer", "is", "and", "or", "not", "line", "parts", "out", "buf",
-    "text", "args", "port", "result", "r", "s", "v", "x",
+    "text", "args", "port",
 ];
 
 /// Accepts a function name usable in generated Blood code.
@@ -364,19 +593,35 @@ impl Case {
             self.func
         );
         sig.validate_args(&self.args)?;
-        if let OriginalOutcome::Ok(value) = self.outcome {
+        if let OriginalOutcome::Ok(value) = &self.outcome {
             ensure!(
-                sig.result().accepts(value),
+                sig.result().accepts(value.clone()),
                 "result {value} does not fit {}",
                 sig.result()
             );
         }
         Ok(())
     }
+
+    /// Coerces the arguments and result to the signature's types.
+    pub fn normalized(&self, sig: &Sig) -> Result<Self> {
+        let args = sig.coerce_args(&self.args)?;
+        let outcome = match &self.outcome {
+            OriginalOutcome::Ok(value) => {
+                OriginalOutcome::Ok(sig.result().coerce(value.clone()).context("result")?)
+            }
+            OriginalOutcome::Error(message) => OriginalOutcome::Error(message.clone()),
+        };
+        Ok(Self {
+            func: self.func.clone(),
+            args,
+            outcome,
+        })
+    }
 }
 
 /// A port invocation result as seen by the replay runner.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Outcome {
     /// The harness returned a scalar.
@@ -397,21 +642,34 @@ impl Outcome {
     /// When the original raised an error, the port may either report an error itself or
     /// trap because a `requires` guard refused the input: both mean the input was rejected.
     /// A trap on an input the original answered is a difference.
-    pub fn matches(self, original: &OriginalOutcome) -> bool {
+    pub fn matches(&self, original: &OriginalOutcome) -> bool {
         match (original, self) {
-            (OriginalOutcome::Ok(expected), Self::Ok(actual)) => *expected == actual,
+            (OriginalOutcome::Ok(expected), Self::Ok(actual)) => expected == actual,
             (OriginalOutcome::Error(_), Self::Error | Self::Trap) => true,
             _ => false,
         }
     }
 }
 
-/// Encodes harness stdin as whitespace-separated scalars without the line ending.
+/// Encodes harness stdin as `|`-separated tokens without the line ending.
+///
+/// Strings travel as hex bytes and floats as hex bit patterns, so a token never contains
+/// the separator and no decimal round-trip can lose a bit.
 pub fn wire_args(args: &[Value]) -> String {
     args.iter()
-        .map(Value::to_string)
+        .map(|value| match value {
+            Value::Str(s) => format!("s{}", hex_encode(s.as_bytes())),
+            Value::Float(f) => format!("{}", f.to_bits()),
+            other => other.to_string(),
+        })
         .collect::<Vec<_>>()
-        .join(" ")
+        .join("|")
+}
+
+/// Encodes a float for the JSONL driver request: as a hex bit pattern string, so the
+/// driver reads the exact double Python computed.
+pub fn wire_float(f: f64) -> String {
+    format!("{:016x}", f.to_bits())
 }
 
 /// Reads a recording file, one case per line.
@@ -627,15 +885,6 @@ pub fn write_atomic(path: &Path, data: &[u8]) -> Result<()> {
 pub fn ensure_dir(path: &Path) -> Result<()> {
     fs::create_dir_all(path).with_context(|| format!("creating {}", path.display()))?;
     Ok(())
-}
-
-/// Fails with a message naming the missing manifest.
-pub fn missing_manifest(dir: &Path) -> anyhow::Error {
-    anyhow!(
-        "no {} in {}. Run `blood-anything init` or pass -C DIR",
-        crate::manifest::MANIFEST_FILE,
-        dir.display()
-    )
 }
 
 /// Returns an error when the path is not a file.

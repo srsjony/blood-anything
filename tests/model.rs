@@ -17,7 +17,9 @@ fn sig_parses_and_prints() {
 fn sig_rejects_bad_input() {
     assert!("(a: u64, b: u64)".parse::<Sig>().is_err());
     assert!("(a: u64, a: u64) -> u64".parse::<Sig>().is_err());
-    assert!("(a: f64) -> u64".parse::<Sig>().is_err());
+    assert!("(a: f128) -> u64".parse::<Sig>().is_err());
+    assert!("(a: f64) -> u64".parse::<Sig>().is_ok());
+    assert!("(a: i64, b: str) -> bool".parse::<Sig>().is_ok());
     assert!("(a: u64, b: u64, c: u64, d: u64) -> u64".parse::<Sig>().is_err());
     assert!("(if: u64) -> u64".parse::<Sig>().is_err());
 }

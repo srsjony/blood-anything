@@ -7,8 +7,8 @@ use anyhow::Result;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 
 use crate::{
-    audit, compare, contract, doctor, explain, fuzz, gate, infer, manifest, record, report_cmd,
-    scaffold, selftest,
+    audit, bench, compare, contract, doctor, explain, fuzz, gate, guide, infer, manifest, mcp,
+    mutate, record, report_cmd, scaffold, selftest,
 };
 
 /// Exit code: every check passed.
@@ -76,6 +76,14 @@ pub enum Command {
     Audit(AuditArgs),
     /// Write REPORT.md and a pull-request card from the last gate.
     Report(ReportArgs),
+    /// Plant mistakes in the port and check that the gate catches each one.
+    Mutate(MutateArgs),
+    /// Time the original against the port.
+    Bench(BenchArgs),
+    /// Run a stdio MCP server so a coding agent can drive the tool.
+    Mcp(McpArgs),
+    /// Print the pages that teach an agent this tool and Blood.
+    Guide(GuideArgs),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
@@ -206,6 +214,42 @@ pub struct ReportArgs {
     pub no_card: bool,
 }
 
+#[derive(Args, Debug)]
+pub struct MutateArgs {
+    /// Held-out inputs to check each mutant against.
+    #[arg(long, default_value_t = 100, value_name = "N")]
+    pub held_out: u64,
+    /// Seed for the held-out sample.
+    #[arg(long, value_name = "N")]
+    pub held_out_seed: Option<u64>,
+    /// Stop after this many mutants (0 = all).
+    #[arg(long, default_value_t = 0, value_name = "N")]
+    pub limit: usize,
+}
+
+#[derive(Args, Debug)]
+pub struct BenchArgs {
+    /// Rounds to time (the median round is reported).
+    #[arg(long, default_value_t = 5, value_name = "N")]
+    pub rounds: u32,
+}
+
+#[derive(Args, Debug)]
+pub struct McpArgs {
+    /// Print the client configuration and exit.
+    #[arg(long)]
+    pub config: bool,
+}
+
+#[derive(Args, Debug)]
+pub struct GuideArgs {
+    /// Page to print: loop, blood, errors, porting.
+    pub page: Option<String>,
+    /// List the pages.
+    #[arg(long)]
+    pub list: bool,
+}
+
 /// Run a parsed command line and return the exit code.
 pub fn dispatch(cli: &Cli) -> Result<i32> {
     let g = &cli.global;
@@ -224,6 +268,17 @@ pub fn dispatch(cli: &Cli) -> Result<i32> {
         Command::Fuzz(a) => fuzz::run(g, a),
         Command::Audit(_) => audit::run(g),
         Command::Report(a) => report_cmd::run(g, a),
+        Command::Mutate(a) => mutate::run(g, a),
+        Command::Bench(a) => bench::run(g, a),
+        Command::Mcp(a) => {
+            if a.config {
+                println!("{}", mcp::config_hint());
+                Ok(EXIT_PASS)
+            } else {
+                mcp::run(g)
+            }
+        }
+        Command::Guide(a) => guide::run(g, a),
     }
 }
 

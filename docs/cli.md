@@ -120,6 +120,49 @@ blood-anything -C max report
 
 Writes `REPORT.md` and `REPORT.card.txt` from the last gate.
 
+## mutate
+
+```sh
+blood-anything -C max mutate
+blood-anything -C max mutate --held-out 100 --limit 5
+```
+
+Plants small mistakes in the port body (`>=` becomes `>`, `==` becomes `!=`, a constant
+changes), rebuilds, and replays. A mutant that still passes every recorded and held-out case
+is a *survivor*: the checks did not notice that edit. Exits 1 while any survive.
+
+## bench
+
+```sh
+blood-anything -C max bench --rounds 5
+```
+
+Times the original against the port. Startup is reported separately from the calls, because a
+whole process per round is mostly startup; the per-case number is the difference between one
+case and every case.
+
+## mcp
+
+```sh
+blood-anything -C max mcp
+blood-anything mcp --config
+```
+
+Runs a stdio Model Context Protocol server with ten tools: `status`, `record`, `scaffold`,
+`infer`, `accept`, `compare`, `gate`, `explain`, `fuzz`, `doctor`. `--config` prints the
+client configuration.
+
+## guide
+
+```sh
+blood-anything guide
+blood-anything guide blood
+blood-anything guide errors
+blood-anything guide porting
+```
+
+Prints the pages that teach an agent this tool and Blood.
+
 ## doctor
 
 ```sh

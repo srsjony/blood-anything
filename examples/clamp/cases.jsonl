@@ -1,0 +1,64 @@
+{"fn":"clamp_i64","args":[2,255,0],"error":"ValueError: lo must not exceed hi"}
+{"fn":"clamp_i64","args":[9223372036854775807,4611686018427387903,9223372036854775806],"ok":9223372036854775806}
+{"fn":"clamp_i64","args":[3,9223372036854775807,10],"error":"ValueError: lo must not exceed hi"}
+{"fn":"clamp_i64","args":[-9223372036854775808,-4611686018427387904,-1],"ok":-4611686018427387904}
+{"fn":"clamp_i64","args":[9223372036854775806,-1,-7],"error":"ValueError: lo must not exceed hi"}
+{"fn":"clamp_i64","args":[-256,-4611686018427387904,-256],"ok":-256}
+{"fn":"clamp_i64","args":[4611686018427387903,2,-9223372036854775808],"error":"ValueError: lo must not exceed hi"}
+{"fn":"clamp_i64","args":[0,9223372036854775806,-9223372036854775808],"error":"ValueError: lo must not exceed hi"}
+{"fn":"clamp_i64","args":[255,-9223372036854775807,1],"ok":1}
+{"fn":"clamp_i64","args":[3,10,-4611686018427387904],"error":"ValueError: lo must not exceed hi"}
+{"fn":"clamp_i64","args":[-4611686018427387904,-256,-4611686018427387904],"error":"ValueError: lo must not exceed hi"}
+{"fn":"clamp_i64","args":[-7,-2,-7],"error":"ValueError: lo must not exceed hi"}
+{"fn":"clamp_i64","args":[4611686018427387903,0,-2],"error":"ValueError: lo must not exceed hi"}
+{"fn":"clamp_i64","args":[-7,3,-256],"error":"ValueError: lo must not exceed hi"}
+{"fn":"clamp_i64","args":[4611686018427387903,255,-1],"error":"ValueError: lo must not exceed hi"}
+{"fn":"clamp_i64","args":[-9223372036854775808,10,1],"error":"ValueError: lo must not exceed hi"}
+{"fn":"clamp_i64","args":[1000,10,-7],"error":"ValueError: lo must not exceed hi"}
+{"fn":"clamp_i64","args":[0,0,-4611686018427387904],"error":"ValueError: lo must not exceed hi"}
+{"fn":"clamp_i64","args":[-7,3,-2],"error":"ValueError: lo must not exceed hi"}
+{"fn":"clamp_i64","args":[-1,9223372036854775806,-9223372036854775807],"error":"ValueError: lo must not exceed hi"}
+{"fn":"clamp_i64","args":[-7,-4611686018427387904,-1],"ok":-7}
+{"fn":"clamp_i64","args":[-7,-1,-4611686018427387904],"error":"ValueError: lo must not exceed hi"}
+{"fn":"clamp_i64","args":[-4611686018427387904,-1,-9223372036854775807],"error":"ValueError: lo must not exceed hi"}
+{"fn":"clamp_i64","args":[1,255,1],"error":"ValueError: lo must not exceed hi"}
+{"fn":"clamp_i64","args":[-256,9223372036854775807,-9223372036854775808],"error":"ValueError: lo must not exceed hi"}
+{"fn":"clamp_i64","args":[1,-9223372036854775807,-9223372036854775807],"ok":-9223372036854775807}
+{"fn":"clamp_i64","args":[1000,-256,1],"ok":1}
+{"fn":"clamp_i64","args":[-1,-256,-7],"ok":-7}
+{"fn":"clamp_i64","args":[9223372036854775806,-2,1000],"ok":1000}
+{"fn":"clamp_i64","args":[1,1000,-9223372036854775807],"error":"ValueError: lo must not exceed hi"}
+{"fn":"clamp_i64","args":[-9223372036854775807,3,3],"ok":3}
+{"fn":"clamp_i64","args":[3,9223372036854775807,-256],"error":"ValueError: lo must not exceed hi"}
+{"fn":"clamp_i64","args":[0,0,0],"ok":0}
+{"fn":"clamp_i64","args":[9223372036854775807,9223372036854775807,9223372036854775807],"ok":9223372036854775807}
+{"fn":"clamp_i64","args":[-4486869057492171234,-359941546962394580,5858197782309797523],"ok":-359941546962394580}
+{"fn":"clamp_i64","args":[-5375209914252570181,-939334477411455261,3573728891752619895],"ok":-939334477411455261}
+{"fn":"clamp_i64","args":[-6487739932228060603,-2035523792582468907,-5605967700784148597],"error":"ValueError: lo must not exceed hi"}
+{"fn":"clamp_i64","args":[-76172060012285188,-3559506845651119341,427318252904701618],"ok":-76172060012285188}
+{"fn":"clamp_i64","args":[-2227626081972307140,5388970367320725582,4051352251480543895],"error":"ValueError: lo must not exceed hi"}
+{"fn":"clamp_i64","args":[4973688932712879868,4220431005988406676,7173106989603247794],"ok":4973688932712879868}
+{"fn":"clamp_i64","args":[5120907213409387930,2376759840806003845,4917453609850368369],"ok":4917453609850368369}
+{"fn":"clamp_i64","args":[-6073770053487024368,1546430648983407457,-4059892311313393160],"error":"ValueError: lo must not exceed hi"}
+{"fn":"clamp_i64","args":[-53467770039000680,2485635161704292054,-6178284405222492410],"error":"ValueError: lo must not exceed hi"}
+{"fn":"clamp_i64","args":[-2187263016755642662,2870801549477559873,-5034060162446423991],"error":"ValueError: lo must not exceed hi"}
+{"fn":"clamp_i64","args":[-8230448046432667769,-6457035170508466802,709228799970540853],"ok":-6457035170508466802}
+{"fn":"clamp_i64","args":[-4626365121865678518,3383887572636222271,-1078153805097661067],"error":"ValueError: lo must not exceed hi"}
+{"fn":"clamp_i64","args":[-2841050297573258618,3936315824849338109,-3582298616603514059],"error":"ValueError: lo must not exceed hi"}
+{"fn":"clamp_i64","args":[6098378154255965823,7599178201260168989,-6958363696590181557],"error":"ValueError: lo must not exceed hi"}
+{"fn":"clamp_i64","args":[-595075740861857364,-444112589248970382,-8495801474303314023],"error":"ValueError: lo must not exceed hi"}
+{"fn":"clamp_i64","args":[173459782533086859,1881275280072165830,2883484211564610171],"ok":1881275280072165830}
+{"fn":"clamp_i64","args":[459435172071660456,4016658721472462814,8374197363404826780],"ok":4016658721472462814}
+{"fn":"clamp_i64","args":[-6999465742620835623,4126112537815114377,-5394434177367731552],"error":"ValueError: lo must not exceed hi"}
+{"fn":"clamp_i64","args":[-3632309697228875795,2858440046189260265,4773197704511476895],"ok":2858440046189260265}
+{"fn":"clamp_i64","args":[7729196920755291969,-8427562578268847610,-754839081495078908],"ok":-754839081495078908}
+{"fn":"clamp_i64","args":[-2203171970733362416,-1950423986133512068,-6029992892415232981],"error":"ValueError: lo must not exceed hi"}
+{"fn":"clamp_i64","args":[2730785729073198341,7314857657501965104,1734123549719876771],"error":"ValueError: lo must not exceed hi"}
+{"fn":"clamp_i64","args":[-115974269827535222,-3411920190873183390,3190787915163616721],"ok":-115974269827535222}
+{"fn":"clamp_i64","args":[-9161214031761485208,-6298041860446841837,6139310559020278657],"ok":-6298041860446841837}
+{"fn":"clamp_i64","args":[3227024662462227714,-2817879372525560588,-5048387748036555672],"error":"ValueError: lo must not exceed hi"}
+{"fn":"clamp_i64","args":[-3971241446108619125,-2794680698294931449,-5417868606489677212],"error":"ValueError: lo must not exceed hi"}
+{"fn":"clamp_i64","args":[7979762226893321558,5644439404617110894,6463006470559212688],"ok":6463006470559212688}
+{"fn":"clamp_i64","args":[8842085170227524785,-6158533413269106807,-1148084911543596234],"ok":-1148084911543596234}
+{"fn":"clamp_i64","args":[1324247665185850343,-7524060637284848552,-8195727686247335364],"error":"ValueError: lo must not exceed hi"}
+{"fn":"clamp_i64","args":[-4774655118911142235,-382468286456216847,8221111709295401003],"ok":-382468286456216847}

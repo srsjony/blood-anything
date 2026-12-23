@@ -57,7 +57,7 @@ pub fn run(global: &Global, args: &FuzzArgs) -> Result<i32> {
     let seed = args.seed.unwrap_or_else(domain::random_seed);
     let inputs = domain::held_out_inputs(&manifest.sig, args.count, seed, &recorded);
     let timeout = drivers::batch_timeout(Duration::from_secs(30), inputs.len().max(1));
-    let port_run = drivers::run_harness(&binary, &inputs, timeout)?;
+    let port_run = drivers::run_harness(&binary, &inputs, manifest.sig.result(), timeout)?;
     let original = match drivers::evaluate(dir, &manifest, &inputs) {
         Ok(cases) => cases,
         Err(err) => {
@@ -79,7 +79,7 @@ pub fn run(global: &Global, args: &FuzzArgs) -> Result<i32> {
             mismatches.push(serde_json::json!({
                 "args": input,
                 "expected": drivers::describe_outcome(&case.outcome),
-                "actual": drivers::describe_port_outcome(*port),
+                "actual": drivers::describe_port_outcome(port.clone()),
             }));
         }
     }

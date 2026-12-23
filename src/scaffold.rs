@@ -195,7 +195,7 @@ pub fn harness_blood(sig: &Sig) -> String {
     out.push_str("    let text = buf.to_str() ?? \"\"\n");
     out.push_str("    for line in text.lines() {\n");
     out.push_str("        if line.len() == 0 { continue }\n");
-    out.push_str("        let parts = line.split(\" \")\n");
+    out.push_str("        let parts = line.split(\"|\")\n");
     out.push_str(&format!(
         "        if parts.len() < {} {{ continue }}\n",
         sig.params().len()
@@ -213,8 +213,9 @@ pub fn harness_blood(sig: &Sig) -> String {
         .map(|p| p.name.clone())
         .collect::<Vec<_>>()
         .join(", ");
+    let result_expr = result_expr(sig.result(), &format!("port({call_args})?"));
     out.push_str(&format!(
-        "        let out = try {{ \"ok ${{port({call_args})?}}\" }} catch {{ PortError {{ message }} => \"err $message\" }}\n"
+        "        let out = try {{ \"ok ${{{result_expr}}}\" }} catch {{ PortError {{ message }} => \"err $message\" }}\n"
     ));
     out.push_str("        std.sys.Stdio.write_out(\"$out\\n\")?\n");
     out.push_str("    }\n");
@@ -228,6 +229,12 @@ fn parse_expr(ty: ScalarType, token: &str) -> String {
     match ty {
         ScalarType::Bool => format!("{token} == \"true\""),
         ScalarType::U64 => format!("(std.num.parse_u64({token}) ?? 0)"),
+        ScalarType::I64 => format!("(std.num.parse_i64({token}) ?? 0)"),
+        ScalarType::F64 => format!("f64.from_bits(std.num.parse_u64({token}) ?? 0)"),
+        ScalarType::Str => format!(
+            "(std.text.from_utf8(std.enc.hex_decode_vec({token}[1..{token}.len()]) ?? []) ?? \"\")"
+        ),
+        ScalarType::F32 => format!("f32.from_bits((std.num.parse_u64({token}) ?? 0).to_u32())"),
         other => format!(
             "(std.num.parse_u64({token}) ?? 0).to_{}()",
             other.to_string()
@@ -235,11 +242,30 @@ fn parse_expr(ty: ScalarType, token: &str) -> String {
     }
 }
 
+/// A Blood expression that turns a result into the token the harness prints.
+///
+/// Floats print their bit pattern: `"${f}"` formatting is not round-trip exact, so two
+/// different doubles can print the same digits. Bits are exact.
+fn result_expr(ty: ScalarType, call: &str) -> String {
+    match ty {
+        ScalarType::Str => format!("std.enc.hex_str({call})"),
+        ScalarType::F32 | ScalarType::F64 => format!("({call}).to_bits()"),
+        _ => call.to_string(),
+    }
+}
+
 /// A Blood literal for a recorded value.
-fn value_literal(value: crate::model::Value) -> String {
+fn value_literal(value: &crate::model::Value) -> String {
     match value {
         crate::model::Value::UInt(n) => format!("{n}"),
+        crate::model::Value::Int(n) => format!("{n}"),
+        crate::model::Value::Float(f) => {
+            // A bit pattern, never a decimal literal: Blood refuses huge literals and
+            // decimal text can lose a bit.
+            format!("f64.from_bits({})", f.to_bits())
+        }
         crate::model::Value::Bool(b) => format!("{b}"),
+        crate::model::Value::Str(s) => format!("{s:?}"),
     }
 }
 
@@ -262,11 +288,28 @@ pub fn tests_blood(sig: &Sig, manifest: &Manifest, paths: &Paths) -> Result<Stri
         return Ok(out);
     }
 
+    // A `requires` guard refuses an input the original rejected by trapping, and a trap
+    // cannot be caught, so an error case is only written as a test when no guard is
+    // installed. The recording still covers those cases through the harness.
+    let has_guard = crate::model::ContractSet::load(
+        &paths
+            .root
+            .parent()
+            .map(|p| p.join(crate::model::CONTRACTS_FILE))
+            .unwrap_or_else(|| PathBuf::from(crate::model::CONTRACTS_FILE)),
+    )
+    .map(|set| {
+        set.accepted()
+            .iter()
+            .any(|c| c.kind() == crate::model::ClauseKind::Requires)
+    })
+    .unwrap_or(false);
+
     for (index, case) in sample.iter().enumerate() {
         let args = case
             .args
             .iter()
-            .map(|v| value_literal(*v))
+            .map(|v| value_literal(v))
             .collect::<Vec<_>>()
             .join(", ");
         out.push_str(&format!("test \"recorded case {}\" {{\n", index + 1));
@@ -274,14 +317,18 @@ pub fn tests_blood(sig: &Sig, manifest: &Manifest, paths: &Paths) -> Result<Stri
             crate::model::OriginalOutcome::Ok(value) => {
                 out.push_str(&format!(
                     "    assert port({args})? == {}\n",
-                    value_literal(*value)
+                    value_literal(value)
                 ));
             }
             crate::model::OriginalOutcome::Error(_) => {
-                out.push_str(&format!(
-                    "    let failed = try {{ let _ = port({args})?; false }} catch {{ PortError {{ .. }} => true }}\n"
-                ));
-                out.push_str("    assert failed\n");
+                if has_guard {
+                    out.push_str("    assert true\n");
+                } else {
+                    out.push_str(&format!(
+                        "    let failed = try {{ let _ = port({args})?; false }} catch {{ PortError {{ .. }} => true }}\n"
+                    ));
+                    out.push_str("    assert failed\n");
+                }
             }
         }
         out.push_str("}\n\n");

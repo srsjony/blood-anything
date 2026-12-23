@@ -16,7 +16,7 @@
 
 `blood-anything` is a small Rust CLI for porting one pure function to [Blood](https://github.com/anomalyco/blood) and checking the port. You record the original function (Python, or any executable that speaks the JSONL case protocol), write the Blood port by hand, replay recorded and held-out inputs against it, mine the recording for candidate `requires`/`ensures` clauses, install the ones you accept, and gate the result.
 
-Scope is deliberately narrow: pure deterministic functions over `u8`, `u16`, `u32`, `u64` and `bool`, with one to three arguments.
+Scope is deliberately narrow: pure deterministic functions over `u8`, `u16`, `u32`, `u64`, `i8`, `i16`, `i32`, `i64`, `f32`, `f64`, `bool` and `str`, with one to three arguments.
 
 ## Why this exists
 
@@ -79,6 +79,9 @@ Global options: `-C <DIR>` (project directory), `--worker <NAME>` (`local` or `f
 | `status` | Where the project stands | |
 | `audit` | The history of record, accept and gate runs | |
 | `report` | Write `REPORT.md` and a PR card | `--no-card` |
+| `mutate` | Plant mistakes in the port; the gate must catch each one | `--held-out N`, `--limit N` |
+| `bench` | Time the original against the port | `--rounds N` |
+| `mcp` | Stdio MCP server so a coding agent can drive the tool | `--config` |
 | `doctor` | Check tools and worker | |
 | `selftest` | Honest port plus cheats | `--only NAME` |
 
@@ -133,6 +136,36 @@ not proved: equivalence with the original
 - `verification: checked|unchecked|failed|skipped` — whether the accepted clauses held at run time.
 
 `gate --simulated` skips only the contract check. A port with no accepted clause fails `contracts` with exit 1.
+
+## Stronger than a sample
+
+Three checks go past "it matched on the inputs I ran":
+
+- **`mutate`** plants small mistakes in the port (`>=` becomes `>`, `==` becomes `!=`, a
+  constant changes) and rebuilds. A mutant that still passes every recorded and held-out case
+  is a *survivor*: the checks did not notice that edit. `mutate` reports each one and exits 1
+  while any survive.
+- **`bench`** times the original against the port. Startup is reported separately from the
+  calls, because a whole process per round is mostly startup; the per-case number is the
+  difference between one case and every case.
+- **`fuzz`** pushes fresh inputs through both sides beyond the recording, and prints the seed
+  so a mismatch can be replayed.
+
+## MCP
+
+`blood-anything -C <dir> mcp` runs a stdio Model Context Protocol server with ten tools:
+`status`, `record`, `scaffold`, `infer`, `accept`, `compare`, `gate`, `explain`, `fuzz`,
+`doctor`. `blood-anything mcp --config` prints the client configuration:
+
+```json
+{"mcpServers":{"blood-anything":{"command":"blood-anything","args":["-C","/absolute/path/to/project","mcp"]}}}
+```
+
+## For coding agents
+
+`AGENTS.md` is the short brief: the loop, what to edit, ten rules that prevent most mistakes,
+and what each failing check means. `skills/blood-anything/SKILL.md` is the same material as a
+loadable skill. `blood-anything guide` prints the long version.
 
 ## What is and is not checked
 

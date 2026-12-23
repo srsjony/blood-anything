@@ -140,7 +140,38 @@ pub fn mine(sig: &Sig, cases: &[Case]) -> Vec<Candidate> {
     // --- requires candidates: every recorded input that violates the predicate raised. ---
     if !err_cases.is_empty() {
         for (index, param) in params.iter().enumerate() {
-            if param.ty == ScalarType::Bool {
+            if param.ty == ScalarType::Bool || param.ty == ScalarType::Str || param.ty.is_float() {
+                continue;
+            }
+            if param.ty.is_signed() {
+                // Signed preconditions: a divisor that must not be zero, and bounds.
+                let name = param.name.clone();
+                let ty = param.ty;
+                let mut consider_signed = |text: String, predicate: &dyn Fn(i64) -> bool| {
+                    let mut violated = 0usize;
+                    let mut violated_ok = 0usize;
+                    let mut satisfied = 0usize;
+                    for case in cases {
+                        let Value::Int(n) = case.args[index] else {
+                            continue;
+                        };
+                        if predicate(n) {
+                            satisfied += 1;
+                        } else {
+                            violated += 1;
+                            if matches!(case.outcome, OriginalOutcome::Ok(_)) {
+                                violated_ok += 1;
+                            }
+                        }
+                    }
+                    if violated > 0 && violated_ok == 0 && satisfied > 0 {
+                        push(ClauseKind::Requires, text, satisfied, violated);
+                    }
+                };
+                consider_signed(format!("{name} != 0"), &|n| n != 0);
+                consider_signed(format!("{name} > 0"), &|n| n > 0);
+                consider_signed(format!("{name} >= 0"), &|n| n >= 0);
+                let _ = ty;
                 continue;
             }
             let max = param.ty.max();
@@ -183,10 +214,12 @@ pub fn mine(sig: &Sig, cases: &[Case]) -> Vec<Candidate> {
                 let mut violated_ok = 0usize;
                 let mut satisfied = 0usize;
                 for case in cases {
-                    let (Value::UInt(x), Value::UInt(y)) = (case.args[i], case.args[j]) else {
-                        continue;
+                    let ordered = match (&case.args[i], &case.args[j]) {
+                        (Value::UInt(x), Value::UInt(y)) => x <= y,
+                        (Value::Int(x), Value::Int(y)) => x <= y,
+                        _ => continue,
                     };
-                    if x <= y {
+                    if ordered {
                         satisfied += 1;
                     } else {
                         violated += 1;
@@ -210,10 +243,10 @@ pub fn mine(sig: &Sig, cases: &[Case]) -> Vec<Candidate> {
     // --- ensures candidates: every recorded result satisfies the predicate. ---
     let result_is_bool = sig.result() == ScalarType::Bool;
 
-    let mut consider_ensures = |text: String, predicate: &dyn Fn(&Case, Value) -> bool| {
+    let mut consider_ensures = |text: String, predicate: &dyn Fn(&Case, &Value) -> bool| {
         let mut support = 0usize;
         for case in &ok_cases {
-            if let OriginalOutcome::Ok(value) = case.outcome {
+            if let OriginalOutcome::Ok(value) = &case.outcome {
                 if predicate(case, value) {
                     support += 1;
                 }
@@ -225,25 +258,86 @@ pub fn mine(sig: &Sig, cases: &[Case]) -> Vec<Candidate> {
     };
 
     if result_is_bool {
-        consider_ensures("r == true".into(), &|_, v| v == Value::Bool(true));
-        consider_ensures("r == false".into(), &|_, v| v == Value::Bool(false));
+        consider_ensures("r == true".into(), &|_, v| *v == Value::Bool(true));
+        consider_ensures("r == false".into(), &|_, v| *v == Value::Bool(false));
     } else {
         for (index, param) in params.iter().enumerate() {
-            if param.ty == ScalarType::Bool {
+            if param.ty == ScalarType::Bool || param.ty == ScalarType::Str || param.ty.is_float() {
                 continue;
             }
             let name = param.name.clone();
+            if param.ty.is_signed() {
+                consider_ensures(format!("r >= {name}"), &|case, v| {
+                    matches!((&case.args[index], v), (Value::Int(a), Value::Int(r)) if r >= a)
+                });
+                consider_ensures(format!("r <= {name}"), &|case, v| {
+                    matches!((&case.args[index], v), (Value::Int(a), Value::Int(r)) if r <= a)
+                });
+                consider_ensures(format!("r != {name}"), &|case, v| {
+                    matches!((&case.args[index], v), (Value::Int(a), Value::Int(r)) if r != a)
+                });
+                consider_ensures(format!("r == {name}"), &|case, v| {
+                    matches!((&case.args[index], v), (Value::Int(a), Value::Int(r)) if r == a)
+                });
+                continue;
+            }
             consider_ensures(format!("r >= {name}"), &|case, v| {
-                matches!((case.args[index], v), (Value::UInt(a), Value::UInt(r)) if r >= a)
+                matches!((&case.args[index], v), (Value::UInt(a), Value::UInt(r)) if r >= a)
             });
             consider_ensures(format!("r <= {name}"), &|case, v| {
-                matches!((case.args[index], v), (Value::UInt(a), Value::UInt(r)) if r <= a)
+                matches!((&case.args[index], v), (Value::UInt(a), Value::UInt(r)) if r <= a)
             });
             consider_ensures(format!("r != {name}"), &|case, v| {
-                matches!((case.args[index], v), (Value::UInt(a), Value::UInt(r)) if r != a)
+                matches!((&case.args[index], v), (Value::UInt(a), Value::UInt(r)) if r != a)
             });
             consider_ensures(format!("r == {name}"), &|case, v| {
-                matches!((case.args[index], v), (Value::UInt(a), Value::UInt(r)) if r == a)
+                matches!((&case.args[index], v), (Value::UInt(a), Value::UInt(r)) if r == a)
+            });
+        }
+        // Signed pairwise bounds: `r` is one of the arguments, or sits between two of them.
+        for (i, a) in params.iter().enumerate() {
+            for (j, b) in params.iter().enumerate() {
+                if i == j || !a.ty.is_signed() || !b.ty.is_signed() {
+                    continue;
+                }
+                let an = a.name.clone();
+                let bn = b.name.clone();
+                consider_ensures(format!("r == {an} || r == {bn}"), &|case, v| {
+                    matches!(
+                        (&case.args[i], &case.args[j], v),
+                        (Value::Int(x), Value::Int(y), Value::Int(r)) if *r == *x || *r == *y
+                    )
+                });
+                consider_ensures(format!("r >= {an} && r >= {bn}"), &|case, v| {
+                    matches!(
+                        (&case.args[i], &case.args[j], v),
+                        (Value::Int(x), Value::Int(y), Value::Int(r)) if *r >= *x && *r >= *y
+                    )
+                });
+                consider_ensures(format!("r <= {an} && r <= {bn}"), &|case, v| {
+                    matches!(
+                        (&case.args[i], &case.args[j], v),
+                        (Value::Int(x), Value::Int(y), Value::Int(r)) if *r <= *x && *r <= *y
+                    )
+                });
+            }
+        }
+        // A three-argument clamp: the result is one of the three, and sits between two.
+        if params.len() == 3 && params.iter().all(|p| p.ty.is_signed()) {
+            let names: Vec<String> = params.iter().map(|p| p.name.clone()).collect();
+            let (a, b, c) = (names[0].clone(), names[1].clone(), names[2].clone());
+            consider_ensures(format!("r == {a} || r == {b} || r == {c}"), &|case, v| {
+                matches!(
+                    (&case.args[0], &case.args[1], &case.args[2], v),
+                    (Value::Int(x), Value::Int(y), Value::Int(z), Value::Int(r))
+                        if *r == *x || *r == *y || *r == *z
+                )
+            });
+            consider_ensures(format!("r >= {b} && r <= {c}"), &|case, v| {
+                matches!(
+                    (&case.args[1], &case.args[2], v),
+                    (Value::Int(lo), Value::Int(hi), Value::Int(r)) if *r >= *lo && *r <= *hi
+                )
             });
         }
         // Pairwise bounds.
@@ -265,52 +359,52 @@ pub fn mine(sig: &Sig, cases: &[Case]) -> Vec<Candidate> {
                 if sums_fit {
                     consider_ensures(format!("r >= {an} + {bn}"), &|case, v| {
                         matches!(
-                            (case.args[i], case.args[j], v),
-                            (Value::UInt(x), Value::UInt(y), Value::UInt(r)) if r >= x + y
+                            (&case.args[i], &case.args[j], v),
+                            (Value::UInt(x), Value::UInt(y), Value::UInt(r)) if *r >= *x + *y
                         )
                     });
                     consider_ensures(format!("r <= {an} + {bn}"), &|case, v| {
                         matches!(
-                            (case.args[i], case.args[j], v),
-                            (Value::UInt(x), Value::UInt(y), Value::UInt(r)) if r <= x + y
+                            (&case.args[i], &case.args[j], v),
+                            (Value::UInt(x), Value::UInt(y), Value::UInt(r)) if *r <= *x + *y
                         )
                     });
                 }
                 if products_fit {
                     consider_ensures(format!("r >= {an} * {bn}"), &|case, v| {
                         matches!(
-                            (case.args[i], case.args[j], v),
-                            (Value::UInt(x), Value::UInt(y), Value::UInt(r)) if r >= x * y
+                            (&case.args[i], &case.args[j], v),
+                            (Value::UInt(x), Value::UInt(y), Value::UInt(r)) if *r >= *x * *y
                         )
                     });
                     consider_ensures(format!("r <= {an} * {bn}"), &|case, v| {
                         matches!(
-                            (case.args[i], case.args[j], v),
-                            (Value::UInt(x), Value::UInt(y), Value::UInt(r)) if r <= x * y
+                            (&case.args[i], &case.args[j], v),
+                            (Value::UInt(x), Value::UInt(y), Value::UInt(r)) if *r <= *x * *y
                         )
                     });
                 }
                 consider_ensures(format!("r == {an} || r == {bn}"), &|case, v| {
                     matches!(
-                        (case.args[i], case.args[j], v),
+                        (&case.args[i], &case.args[j], v),
                         (Value::UInt(x), Value::UInt(y), Value::UInt(r)) if r == x || r == y
                     )
                 });
                 consider_ensures(format!("r >= {an} && r >= {bn}"), &|case, v| {
                     matches!(
-                        (case.args[i], case.args[j], v),
+                        (&case.args[i], &case.args[j], v),
                         (Value::UInt(x), Value::UInt(y), Value::UInt(r)) if r >= x && r >= y
                     )
                 });
                 consider_ensures(format!("r <= {an} && r <= {bn}"), &|case, v| {
                     matches!(
-                        (case.args[i], case.args[j], v),
+                        (&case.args[i], &case.args[j], v),
                         (Value::UInt(x), Value::UInt(y), Value::UInt(r)) if r <= x && r <= y
                     )
                 });
             }
         }
-        consider_ensures("r != 0".into(), &|_, v| v != Value::UInt(0));
+        consider_ensures("r != 0".into(), &|_, v| *v != Value::UInt(0));
     }
 
     // Drop trivially true clauses (r >= 0 on unsigned) and duplicates, including the

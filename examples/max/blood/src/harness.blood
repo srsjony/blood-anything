@@ -8,7 +8,7 @@ pub fn main() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
     let text = buf.to_str() ?? ""
     for line in text.lines() {
         if line.len() == 0 { continue }
-        let parts = line.split(" ")
+        let parts = line.split("|")
         if parts.len() < 2 { continue }
         let a = (std.num.parse_u64(parts[0]) ?? 0)
         let b = (std.num.parse_u64(parts[1]) ?? 0)

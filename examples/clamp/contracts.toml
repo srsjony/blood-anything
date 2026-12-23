@@ -1,0 +1,8 @@
+clauses_sha256 = "8758ac7d876fe5d87f343f1660cc91f32191e093805b38544be4b185884d2280"
+
+[[clauses]]
+id = "c1"
+kind = "requires"
+text = "lo <= hi"
+support = 17
+status = "checked"

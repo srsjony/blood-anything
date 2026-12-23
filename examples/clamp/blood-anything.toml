@@ -1,0 +1,4 @@
+lang = "python"
+file = "original.py"
+fn = "clamp_i64"
+sig = "(x: i64, lo: i64, hi: i64) -> i64"

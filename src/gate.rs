@@ -143,7 +143,7 @@ pub fn gate(
             detail: "the port did not build".into(),
         });
     } else if let Some(binary) = &binary {
-        let r = compare::replay(binary, &cases, timeout, args.show)?;
+        let r = compare::replay(binary, &cases, &manifest.sig, timeout, args.show)?;
         behavior_ok = r.ok();
         checks.push(Check {
             name: "behavior",
@@ -189,7 +189,7 @@ pub fn gate(
     let mut held_original: Vec<crate::model::OriginalOutcome> = Vec::new();
     if let Some(binary) = &binary {
         let held_timeout = drivers::batch_timeout(Duration::from_secs(30), held.len().max(1));
-        let port_run = drivers::run_harness(binary, &held, held_timeout)?;
+        let port_run = drivers::run_harness(binary, &held, manifest.sig.result(), held_timeout)?;
         let original = drivers::evaluate(dir, manifest, &held)?;
         held_original = original.iter().map(|case| case.outcome.clone()).collect();
         let mut matched = 0usize;
@@ -203,7 +203,7 @@ pub fn gate(
                     manifest.func,
                     drivers::format_args(input),
                     drivers::describe_outcome(&case.outcome),
-                    drivers::describe_port_outcome(*port)
+                    drivers::describe_port_outcome(port.clone())
                 ));
             }
         }
@@ -253,7 +253,7 @@ pub fn gate(
                 .zip(held_original.iter().cloned().map(Some)),
         );
         let plain: Vec<Vec<Value>> = all_inputs.iter().map(|(input, _)| input.clone()).collect();
-        let run = drivers::run_harness(binary, &plain, timeout)?;
+        let run = drivers::run_harness(binary, &plain, manifest.sig.result(), timeout)?;
         let trapped = run.outcomes.iter().any(|o| *o == Outcome::Trap);
         if !trapped {
             contracts_ok = true;
@@ -267,7 +267,7 @@ pub fn gate(
             let mut violations = 0usize;
             let mut first_violation: Option<String> = None;
             for (input, original) in &all_inputs {
-                let single = drivers::run_harness(binary, std::slice::from_ref(input), timeout)?;
+                let single = drivers::run_harness(binary, std::slice::from_ref(input), manifest.sig.result(), timeout)?;
                 let trapped = single.outcomes.iter().any(|o| *o == Outcome::Trap);
                 let refused_by_original = matches!(
                     original,
@@ -467,9 +467,10 @@ pub fn explain_case(
     let run = drivers::run_harness(
         &binary,
         std::slice::from_ref(&case.args),
+        manifest.sig.result(),
         Duration::from_secs(30),
     )?;
-    let port = run.outcomes.first().copied().unwrap_or(Outcome::Trap);
+    let port = run.outcomes.first().cloned().unwrap_or(Outcome::Trap);
     let mut out = String::new();
     out.push_str(&format!(
         "{}({})\n",
@@ -482,7 +483,7 @@ pub fn explain_case(
     ));
     out.push_str(&format!(
         "  port:     {} ({})\n",
-        drivers::describe_port_outcome(port),
+        drivers::describe_port_outcome(port.clone()),
         if port.matches(&case.outcome) { "match" } else { "DIFFERENT" }
     ));
     if !run.stderr.is_empty() {

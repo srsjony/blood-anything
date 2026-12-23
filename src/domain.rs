@@ -47,12 +47,19 @@ pub fn random_seed() -> u64 {
     rng.next_u64()
 }
 
-/// The size of the full input domain, or None when it exceeds [`EXHAUSTIVE_LIMIT`].
+/// The size of the full input domain, or None when it exceeds [`EXHAUSTIVE_LIMIT`]
+/// or when a parameter's domain is not enumerable (floats and strings).
 pub fn domain_size(sig: &Sig) -> Option<u128> {
     let mut size: u128 = 1;
     for param in sig.params() {
         let width = match param.ty {
             ScalarType::Bool => 2u128,
+            ScalarType::F32 | ScalarType::F64 | ScalarType::Str => return None,
+            ty if ty.is_signed() => {
+                let max = ty.max() as i128;
+                let min = ty.min_signed() as i128;
+                (max - min + 1) as u128
+            }
             other => u128::from(other.max()) + 1,
         };
         size = size.saturating_mul(width);
@@ -78,6 +85,17 @@ pub fn exhaustive_inputs(sig: &Sig) -> Vec<Vec<Value>> {
                     }
                 }
             }
+            ty if ty.is_signed() => {
+                let min = ty.min_signed();
+                let max = ty.max() as i64;
+                for prefix in &out {
+                    for n in min..=max {
+                        let mut row = prefix.clone();
+                        row.push(Value::Int(n));
+                        next.push(row);
+                    }
+                }
+            }
             ty => {
                 let max = ty.max();
                 for prefix in &out {
@@ -98,6 +116,43 @@ pub fn exhaustive_inputs(sig: &Sig) -> Vec<Vec<Value>> {
 fn edge_values(ty: ScalarType) -> Vec<Value> {
     match ty {
         ScalarType::Bool => vec![Value::Bool(false), Value::Bool(true)],
+        ScalarType::Str => vec![
+            Value::Str(String::new()),
+            Value::Str("a".into()),
+            Value::Str("hello".into()),
+            Value::Str("hello world".into()),
+            Value::Str("\u{e9}\u{4e2d}".into()),
+            Value::Str("a".repeat(64)),
+        ],
+        ty if ty.is_float() => {
+            let mut values = vec![0.0, 1.0, -1.0, 0.5, -0.5, 2.5, 100.0, -100.0, 1e6, 1e-6];
+            if ty == ScalarType::F64 {
+                values.push(1e300);
+                values.push(1e-300);
+            }
+            values.into_iter().map(Value::Float).collect()
+        }
+        ty if ty.is_signed() => {
+            let min = ty.min_signed();
+            let max = ty.max() as i64;
+            let mut values = vec![0i64, 1, -1, 2, -2, max / 2, min / 2, max, min, max.saturating_sub(1), min.saturating_add(1)];
+            if max >= 10 {
+                values.push(3);
+                values.push(-7);
+                values.push(10);
+            }
+            if max > 255 {
+                values.push(255);
+                values.push(-256);
+                values.push(1000);
+            }
+            let mut seen = HashSet::new();
+            values
+                .into_iter()
+                .filter(|n| seen.insert(*n))
+                .map(Value::Int)
+                .collect()
+        }
         other => {
             let max = other.max();
             let mut values = vec![0u64, 1, 2, max / 2, max.saturating_sub(1), max];
@@ -135,6 +190,36 @@ fn edge_values(ty: ScalarType) -> Vec<Value> {
 fn random_value(ty: ScalarType, rng: &mut Rng) -> Value {
     match ty {
         ScalarType::Bool => Value::Bool(rng.next_u64() & 1 == 1),
+        ScalarType::Str => {
+            let len = (rng.below(9)) as usize;
+            let alphabet = b"abcXYZ 0123-_.,";
+            let mut text = String::with_capacity(len);
+            for _ in 0..len {
+                let i = rng.below(alphabet.len() as u64) as usize;
+                text.push(alphabet[i] as char);
+            }
+            Value::Str(text)
+        }
+        ty if ty.is_float() => {
+            // Mix small integers, fractions and wide magnitudes.
+            let pick = rng.below(6);
+            let value = match pick {
+                0 => rng.below(1000) as f64,
+                1 => (rng.below(2000) as f64 - 1000.0) / 8.0,
+                2 => (rng.below(1_000_000) as f64) / 1024.0,
+                3 => (rng.below(1_000_000) as f64) * 1e6,
+                4 => 0.0,
+                _ => (rng.below(2_000_000) as f64 - 1_000_000.0) / 3.0,
+            };
+            Value::Float(if ty == ScalarType::F32 { value as f32 as f64 } else { value })
+        }
+        ty if ty.is_signed() => {
+            let max = ty.max() as i64;
+            let min = ty.min_signed();
+            let span = (max as i128 - min as i128 + 1) as u128;
+            let pick = (rng.next_u64() as u128) % span;
+            Value::Int((min as i128 + pick as i128) as i64)
+        }
         other => Value::UInt(rng.below(other.max().saturating_add(1))),
     }
 }
@@ -178,7 +263,7 @@ pub fn inputs_for_record(sig: &Sig, count: u64, seed: u64, exhaustive: bool) -> 
         for prefix in &edge_rows {
             for value in values {
                 let mut row = prefix.clone();
-                row.push(*value);
+                row.push(value.clone());
                 next.push(row);
             }
         }

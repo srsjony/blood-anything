@@ -84,6 +84,7 @@ pub fn run_python(
             func.to_string(),
             sig.to_string(),
         ],
+        sig,
         inputs,
         timeout,
     );
@@ -102,6 +103,7 @@ pub fn run_cmd(
     run_process(
         &original_file.to_string_lossy(),
         &[func.to_string(), sig.to_string()],
+        sig,
         inputs,
         timeout,
     )
@@ -111,6 +113,7 @@ pub fn run_cmd(
 fn run_process(
     program: &str,
     args: &[String],
+    sig: &Sig,
     inputs: &[Vec<Value>],
     timeout: Duration,
 ) -> Result<Vec<Case>> {
@@ -133,6 +136,10 @@ fn run_process(
     }
 
     let output = wait_with_timeout(child, timeout).with_context(|| format!("running {program}"))?;
+    if std::env::var("BA_DEBUG_DRIVER").is_ok() {
+        eprintln!("REQUEST:\n{request}");
+        eprintln!("RESPONSE:\n{}", String::from_utf8_lossy(&output.stdout));
+    }
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         bail!(
@@ -149,6 +156,11 @@ fn run_process(
         }
         let case: Case = serde_json::from_str(line)
             .with_context(|| format!("driver response line {} is not a case", index + 1))?;
+        // JSON has one number type: `255` arrives as unsigned even when the signature says
+        // i64. Normalize both sides to the signature's types before they are compared.
+        let case = case
+            .normalized(sig)
+            .with_context(|| format!("driver response line {} does not fit {sig}", index + 1))?;
         cases.push(case);
     }
     if cases.len() != inputs.len() {
@@ -211,16 +223,16 @@ pub struct HarnessRun {
 /// `ok VALUE` or `err MESSAGE`. A process that dies mid-batch (a trap, a contract violation)
 /// is re-run one input at a time for the rest of the batch, so one trap does not hide the
 /// outcome of every later input.
-pub fn run_harness(binary: &Path, inputs: &[Vec<Value>], timeout: Duration) -> Result<HarnessRun> {
-    let first = run_harness_batch(binary, inputs, timeout)?;
+pub fn run_harness(binary: &Path, inputs: &[Vec<Value>], result: crate::model::ScalarType, timeout: Duration) -> Result<HarnessRun> {
+    let first = run_harness_batch(binary, inputs, result, timeout)?;
     let mut outcomes = first.outcomes;
     let mut stderr = first.stderr;
     let mut exit_code = first.exit_code;
     if outcomes.len() < inputs.len() {
         // The process died before answering every input. Re-run the rest one at a time.
         for input in &inputs[outcomes.len()..] {
-            let single = run_harness_batch(binary, std::slice::from_ref(input), timeout)?;
-            let outcome = single.outcomes.first().copied().unwrap_or(Outcome::Trap);
+            let single = run_harness_batch(binary, std::slice::from_ref(input), result, timeout)?;
+            let outcome = single.outcomes.first().cloned().unwrap_or(Outcome::Trap);
             outcomes.push(outcome);
             if stderr.is_empty() && !single.stderr.is_empty() {
                 stderr = single.stderr;
@@ -242,6 +254,7 @@ pub fn run_harness(binary: &Path, inputs: &[Vec<Value>], timeout: Duration) -> R
 fn run_harness_batch(
     binary: &Path,
     inputs: &[Vec<Value>],
+    result: crate::model::ScalarType,
     timeout: Duration,
 ) -> Result<HarnessRun> {
     let mut child = Command::new(binary)
@@ -268,7 +281,7 @@ fn run_harness_batch(
         if line.trim().is_empty() {
             continue;
         }
-        outcomes.push(parse_harness_line(line));
+        outcomes.push(parse_harness_line(line, result));
     }
     Ok(HarnessRun {
         outcomes,
@@ -278,18 +291,12 @@ fn run_harness_batch(
 }
 
 /// Parses one harness response line: `ok VALUE` or `err MESSAGE`.
-fn parse_harness_line(line: &str) -> Outcome {
+fn parse_harness_line(line: &str, result: crate::model::ScalarType) -> Outcome {
     let line = line.trim_end_matches(['\r', '\n']);
     if let Some(rest) = line.strip_prefix("ok ") {
         let token = rest.trim();
-        if token == "true" {
-            return Outcome::Ok(Value::Bool(true));
-        }
-        if token == "false" {
-            return Outcome::Ok(Value::Bool(false));
-        }
-        match token.parse::<u64>() {
-            Ok(n) => Outcome::Ok(Value::UInt(n)),
+        match result.parse_token(token) {
+            Ok(value) => Outcome::Ok(value),
             Err(_) => Outcome::Malformed,
         }
     } else if line.starts_with("err ") || line == "err" {

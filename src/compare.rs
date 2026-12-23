@@ -47,9 +47,23 @@ impl Replay {
 }
 
 /// Replays `cases` against the built harness binary.
-pub fn replay(binary: &Path, cases: &[Case], timeout: Duration, show: usize) -> Result<Replay> {
+pub fn replay(
+    binary: &Path,
+    cases: &[Case],
+    sig: &crate::model::Sig,
+    timeout: Duration,
+    show: usize,
+) -> Result<Replay> {
+    // JSON has one number type, so a recorded `255` reads back as unsigned even when the
+    // signature says i64. Normalize every case to the signature before comparing.
+    let cases: Vec<Case> = cases
+        .iter()
+        .map(|case| case.normalized(sig).unwrap_or_else(|_| case.clone()))
+        .collect();
+    let cases = &cases[..];
+    let result_type = sig.result();
     let inputs: Vec<Vec<Value>> = cases.iter().map(|case| case.args.clone()).collect();
-    let run = crate::drivers::run_harness(binary, &inputs, timeout)?;
+    let run = crate::drivers::run_harness(binary, &inputs, result_type, timeout)?;
     let mut matched = 0usize;
     let mut mismatches = Vec::new();
     let mut errors = 0usize;
@@ -61,7 +75,7 @@ pub fn replay(binary: &Path, cases: &[Case], timeout: Duration, show: usize) -> 
         } else {
             // A trap only counts when it is a difference: a `requires` guard refusing an
             // input the original also rejected is a match, not a trap.
-            if *outcome == Outcome::Trap {
+            if outcome == &Outcome::Trap {
                 trapped = true;
             }
             if *outcome == Outcome::Error || matches!(case.outcome, OriginalOutcome::Error(_)) {
@@ -72,7 +86,7 @@ pub fn replay(binary: &Path, cases: &[Case], timeout: Duration, show: usize) -> 
                     index: index + 1,
                     args: case.args.clone(),
                     expected: crate::drivers::describe_outcome(&case.outcome),
-                    actual: crate::drivers::describe_port_outcome(*outcome),
+                    actual: crate::drivers::describe_port_outcome(outcome.clone()),
                 });
             }
         }
@@ -153,7 +167,7 @@ pub fn run(global: &Global, args: &CompareArgs) -> Result<i32> {
     };
 
     let timeout = crate::drivers::batch_timeout(Duration::from_secs(30), cases.len());
-    let replay = replay(&binary, &cases, timeout, args.show)?;
+    let replay = replay(&binary, &cases, &manifest.sig, timeout, args.show)?;
 
     if global.json {
         println!(

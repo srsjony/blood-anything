@@ -1,0 +1,14 @@
+namespace bloodport
+
+/// The error a port may raise. Keep the message short: it is what `err` prints.
+pub struct PortError { message: str }
+
+/// Port of `(x: i64, lo: i64, hi: i64) -> i64`. Replace the body; leave the signature alone.
+pub fn port(x: i64, lo: i64, hi: i64) -> i64 fails { PortError }
+    // blood-anything:contracts-begin
+    requires lo <= hi
+    // blood-anything:contracts-end
+{
+    if lo > hi { fail PortError { message: "lo must not exceed hi" } }
+    if x < lo { lo } else if x > hi { hi } else { x }
+}

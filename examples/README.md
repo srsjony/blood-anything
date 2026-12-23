@@ -77,6 +77,34 @@ When the guard refuses `b == 0`, Blood traps with `requires_violation`. The gate
 match, because the original rejected the same input. A trap on an input the original answered
 would be a violation.
 
+## `clamp`
+
+`clamp_i64(x, lo, hi)` clamps `x` into `[lo, hi]`, and raises `ValueError` when `lo > hi`.
+This example exercises signed integers and a signed `requires` clause.
+
+```sh
+cd clamp
+blood-anything gate --held-out 100 --held-out-seed 5
+```
+
+```text
+behavior: pass
+verification: checked
+
+recording  pass  64 cases, original unchanged since recording
+behavior   pass  64/64 recorded cases match
+held-out   pass  100/100 fresh inputs match (seed 5)
+contracts  pass  1 accepted clauses held on 164 replayed inputs (guards refused inputs the original rejected)
+build      pass  blood build succeeded
+tests      pass  24 passed, 0 failed, 0 refused
+sources    pass  port implemented, 8 integer literals
+
+not proved: equivalence with the original
+```
+
+`infer` proposed `requires lo <= hi` because every recorded input with `lo > hi` made the
+original raise. The port keeps the guard and raises `PortError` too.
+
 ## Reproducing
 
 Both directories were produced by the commands in the main README:

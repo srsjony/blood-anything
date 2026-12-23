@@ -90,6 +90,24 @@ and fail on fresh ones. Two guards catch it:
 - `held-out` draws inputs the recording never saw, so a table that only covers recorded inputs
   fails there.
 
+## Mutation testing
+
+`mutate` plants small mistakes in the port body and rebuilds. A mutant that still passes every
+recorded and held-out case is a *survivor*: the checks did not notice that edit. A survivor
+means the recording or the clauses are too weak there, and the fix is more cases or a tighter
+clause, not a different port.
+
+## Benchmarking
+
+`bench` times the original against the port. A whole process per round is mostly startup, so
+it reports startup and the calls separately: the calls are the difference between one case and
+every case.
+
+## MCP
+
+`mcp` runs a stdio Model Context Protocol server. Each tool runs as a subprocess of the same
+binary, so its output is captured and never leaks into the JSON-RPC stream.
+
 ## Files
 
 | File | Written by | Meaning |
