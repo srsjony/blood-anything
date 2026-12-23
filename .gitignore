@@ -11,6 +11,9 @@
 **/.blood/
 **/blood/bloodport
 
+# Local screenshots from marketing work
+.shots/
+
 # Editor and OS noise
 .DS_Store
 *.swp
