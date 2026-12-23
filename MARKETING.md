@@ -136,12 +136,25 @@ https://github.com/srsjony/blood-anything
 
 ## Where these were posted
 
-| Place | Status |
-| --- | --- |
-| GitHub Discussions | posted: https://github.com/srsjony/blood-anything/discussions/1 |
-| GitHub profile README | updated: https://github.com/srsjony/srsjony |
-| GitHub release v0.1.0 | published with the macOS arm64 binary |
-| X | not posted: the browser is not signed in to X |
-| Reddit | not posted: the browser is blocked by a network-security wall |
-| Hacker News | not posted: the browser is not signed in |
-| Dev.to | not posted: the browser is not signed in |
+| Place | Status | URL |
+| --- | --- | --- |
+| X | posted | https://x.com/SrsJony/status/2135807170465898593 |
+| r/coolgithubprojects | posted | https://www.reddit.com/r/coolgithubprojects/comments/1ys0yk6/ |
+| GitHub Discussions | posted | https://github.com/srsjony/blood-anything/discussions/1 |
+| GitHub profile README | updated | https://github.com/srsjony/srsjony |
+| GitHub release v0.1.0 | published with the macOS arm64 binary | https://github.com/srsjony/blood-anything/releases/tag/v0.1.0 |
+| r/rust | removed by moderators (self-promotion rule) | https://www.reddit.com/r/rust/comments/1ys0p3p/ |
+| r/ProgrammingLanguages | not posted: the subreddit bans AI-built projects with a permanent ban | |
+| r/SideProject | queued: Reddit rate limit, 8 minutes | |
+| Hacker News | not posted: not signed in | |
+| Dev.to | not posted: needs a new account and a GitHub OAuth grant | |
+| LinkedIn | not posted: not signed in | |
+
+### Notes on the removals
+
+- r/rust removed the post within 3 minutes. The subreddit's self-promotion rule does not
+  allow a project launch post from a new account.
+- r/ProgrammingLanguages shows an explicit notice: "projects built using an LLM/AI are not
+  welcomed and sharing such projects will result in a permanent ban." The draft was closed
+  without posting.
+- r/coolgithubprojects requires an AI disclosure in the body, which the post includes.
