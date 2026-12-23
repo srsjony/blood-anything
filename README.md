@@ -217,6 +217,19 @@ kind = "local"
 blood = "/path/to/blood"
 ```
 
+## CI
+
+The workflow definition lives in [`ci/ci.yml.template`](ci/ci.yml.template): build, test,
+clippy, fmt, and the selftest against a real Blood install. GitHub only accepts a workflow
+file from a token with the `workflow` scope, so enable it once from a clone:
+
+```sh
+gh auth refresh -h github.com -s workflow
+sh ci/enable-ci.sh
+```
+
+`sh ci/enable-ci.sh` copies the template to `.github/workflows/ci.yml`, commits, and pushes.
+
 ## Privacy
 
 `blood-anything` runs on your machine. It sends no code, recordings or results anywhere, collects no telemetry, and needs no account. What reaches the network is what you run: Cargo when you build, and Blood when it updates.
