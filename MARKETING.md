@@ -144,6 +144,7 @@ https://github.com/srsjony/blood-anything
 | r/rust "How to avoid slopporting?" (comment) | posted | https://www.reddit.com/r/rust/comments/1yo9q3u/comment/19ukj3aa6ezlx/ |
 | r/rust "Anthropic's Rattle Language" (comment) | posted | https://www.reddit.com/r/rust/comments/1yo3172/comment/19ukjkipc8zaa/ |
 | r/rust "GStreamer migrates their image decoding to Rust" (comment) | posted | https://www.reddit.com/r/rust/comments/1ymzhjk/comment/19ukk17bst4dd/ |
+| r/rust "Kani 0.69.0 is out" (comment) | posted | https://www.reddit.com/r/rust/comments/1yrdi4g/comment/19ukkpvhduyw0/ |
 | GitHub Discussions | posted | https://github.com/srsjony/blood-anything/discussions/1 |
 | GitHub profile README | updated | https://github.com/srsjony/srsjony |
 | GitHub release v0.1.0 | published with the macOS arm64 binary | https://github.com/srsjony/blood-anything/releases/tag/v0.1.0 |
