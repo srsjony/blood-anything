@@ -152,7 +152,9 @@ https://github.com/srsjony/blood-anything
 | r/BloodLang post | removed by Reddit's filters | https://www.reddit.com/r/BloodLang/comments/1ys1a5x/ |
 | r/ProgrammingLanguages | not posted: the subreddit bans AI-built projects with a permanent ban | |
 | r/SideProject | not posted: Reddit rate limit | |
-| Hacker News | not posted: not signed in | |
+| Hacker News | account created via NOCA browser; post and comment auto-flagged [dead] | https://news.ycombinator.com/item?id=51027896 |
+| Dev.to | attempted: needs an account with email confirmation | |
+| LinkedIn | attempted: login required | |
 | Dev.to | not posted: needs a new account and a GitHub OAuth grant | |
 | LinkedIn | not posted: not signed in | |
 
