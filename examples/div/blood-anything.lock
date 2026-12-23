@@ -1,0 +1,8 @@
+{
+  "original_sha256": "4cb13049689d4444b904b13018e6aa56e6e3c5cef7d6d28dd8d2c7e5315b03a7",
+  "driver_sha256": "ba77995a070d2173b8311efc03c21ae279afc9a8f5c56c1439bf203f6174a978",
+  "sig": "(a: u64, b: u64) -> u64",
+  "seed": 1,
+  "cases": 64,
+  "cases_sha256": "7376dc54170f06f468ff36f49bf32789f4c1fd1fd2fb3a54bf4e477a22077fb1"
+}

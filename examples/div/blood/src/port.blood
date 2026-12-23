@@ -1,0 +1,15 @@
+namespace bloodport
+
+/// The error a port may raise. Keep the message short: it is what `err` prints.
+pub struct PortError { message: str }
+
+/// Port of `(a: u64, b: u64) -> u64`. Replace the body; leave the signature alone.
+pub fn port(a: u64, b: u64) -> u64 fails { PortError }
+    // blood-anything:contracts-begin
+    requires b != 0
+    ensures { r => r <= a }
+    // blood-anything:contracts-end
+{
+    if b == 0 { fail PortError { message: "division by zero" } }
+    a / b
+}

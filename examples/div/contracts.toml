@@ -1,0 +1,15 @@
+clauses_sha256 = "1d963c58e4339be67fbce43bdc50000a64298eeffd4efdcf801c3ab131e01920"
+
+[[clauses]]
+id = "c1"
+kind = "requires"
+text = "b != 0"
+support = 63
+status = "checked"
+
+[[clauses]]
+id = "c2"
+kind = "ensures"
+text = "r <= a"
+support = 63
+status = "checked"

@@ -1,0 +1,4 @@
+lang = "python"
+file = "original.py"
+fn = "div_u64"
+sig = "(a: u64, b: u64) -> u64"

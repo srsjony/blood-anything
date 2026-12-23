@@ -1,0 +1,29 @@
+clauses_sha256 = "fc17d24b6ea3088fbca9d9946b0c6c92350e654d6a5e9590b62be6f14fce78e0"
+
+[[clauses]]
+id = "c1"
+kind = "ensures"
+text = "r >= a"
+support = 64
+status = "checked"
+
+[[clauses]]
+id = "c2"
+kind = "ensures"
+text = "r >= b"
+support = 64
+status = "checked"
+
+[[clauses]]
+id = "c3"
+kind = "ensures"
+text = "r == a || r == b"
+support = 64
+status = "checked"
+
+[[clauses]]
+id = "c4"
+kind = "ensures"
+text = "r >= a && r >= b"
+support = 64
+status = "checked"
