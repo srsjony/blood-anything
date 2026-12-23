@@ -139,6 +139,7 @@ https://github.com/srsjony/blood-anything
 | Place | Status | URL |
 | --- | --- | --- |
 | X | posted | https://x.com/SrsJony/status/2135807170465898593 |
+| X reply (why checked, not proved) | posted | https://x.com/SrsJony/status/2135820383626658113 |
 | r/rust weekly thread (comment) | posted | https://www.reddit.com/r/rust/comments/1yqybb9/comment/19ukimfn5nshu/ |
 | r/rust "How to avoid slopporting?" (comment) | posted | https://www.reddit.com/r/rust/comments/1yo9q3u/comment/19ukj3aa6ezlx/ |
 | r/rust "Anthropic's Rattle Language" (comment) | posted | https://www.reddit.com/r/rust/comments/1yo3172/comment/19ukjkipc8zaa/ |
